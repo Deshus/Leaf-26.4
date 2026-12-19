@@ -9,10 +9,10 @@ Original project: https://github.com/Cryptite/Slice
 Co-authored-by: HaHaWTH <102713261+HaHaWTH@users.noreply.github.com>
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index fb1d7944202f10211a0d2d4cad2ff5e43430ac57..84b683c4a78119d1cd1a75466ba9419cd48b83c4 100644
+index d8709f60ad7ac4224e4737c9a0f1c1a10ce9dee7..ad8eaf2954e502c376ba8d0c4c7c5df55ea795d5 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -1391,6 +1391,25 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1387,6 +1387,25 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          this.getHandle().lookAt(toNmsAnchor(playerAnchor), ((CraftEntity) entity).getHandle(), toNmsAnchor(entityAnchor));
      }
  
