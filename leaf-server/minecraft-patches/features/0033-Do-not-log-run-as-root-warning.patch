@@ -41,10 +41,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 3d64e5564e6317a12a5bfd8ba2861da6d7cc6958..de40c5466b75febf0d4c476e283110a7371fb61a 100644
+index e112700fb2bc4b74afa23170e8fec2ab2caac180..425725be41f48dc2b621a1f12cc18a92ff5e7e21 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -211,7 +211,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -216,7 +216,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          }
  
          // Paper start - detect running as root

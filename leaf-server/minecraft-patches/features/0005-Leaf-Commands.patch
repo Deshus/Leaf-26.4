@@ -5,10 +5,10 @@ Subject: [PATCH] Leaf Commands
 
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 18916fd932b815cde43245bce0394d2d0061374b..5720bf7133f7a7fe81993e70f178fc0675bcde40 100644
+index 46bcef71b9fff244a85cec8cfecbbb1dc13bb766..34f0cd439705bdce4c56ea05c90cc1af0013d6c4 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -264,6 +264,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -268,6 +268,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          }
          org.purpurmc.purpur.PurpurConfig.registerCommands();
          // Purpur end - Purpur config files

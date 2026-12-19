@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 05:24:52 +0300
+Subject: [PATCH] MushroomBlockTexture: keep BY_BLOCKFACE HashMap for null cap
+ faces
+
+Port swapped BY_BLOCKFACE to EnumMap, which rejects the null capFace of ALL_PORES/STEM_SIDES/ALL_STEM and crashed <clinit> (MaterialDataTest.testMushroom). leaf-ref 0021 deliberately kept Maps.newHashMap for this reason; restored with its comment. BY_DATA fastutil map unchanged.
+
+diff --git a/src/main/java/org/bukkit/material/types/MushroomBlockTexture.java b/src/main/java/org/bukkit/material/types/MushroomBlockTexture.java
+index 6db757905e4b1dbe90c95d78256121510017aeea..041fd733d69f1ca3920f828c727130cd8007b54f 100644
+--- a/src/main/java/org/bukkit/material/types/MushroomBlockTexture.java
++++ b/src/main/java/org/bukkit/material/types/MushroomBlockTexture.java
+@@ -68,7 +68,7 @@ public enum MushroomBlockTexture {
+     ALL_STEM(15, null);
+     // Leaf start - Replace data maps with optimized collection
+     private static final it.unimi.dsi.fastutil.bytes.Byte2ReferenceMap<MushroomBlockTexture> BY_DATA = new it.unimi.dsi.fastutil.bytes.Byte2ReferenceOpenHashMap<>();
+-    private static final Map<@Nullable BlockFace, MushroomBlockTexture> BY_BLOCKFACE = new java.util.EnumMap<>(BlockFace.class);
++    private static final Map<@Nullable BlockFace, MushroomBlockTexture> BY_BLOCKFACE = Maps.newHashMap(); // HashMap: EnumMap does not allow the null cap faces
+     // Leaf end - Replace data maps with optimized collection
+     private final Byte data;
+     private final @Nullable BlockFace capFace;

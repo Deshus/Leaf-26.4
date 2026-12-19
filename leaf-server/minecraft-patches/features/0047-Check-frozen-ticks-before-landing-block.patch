@@ -21,24 +21,35 @@ track:
 // SYNC SOURCE END
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index a9eca4018a31dddeae4da85088097eb49e45ca06..3f554b998df6811f81e6825f274775765e9aab42 100644
+index 03ceeec6d0270a7d95d733ccc1fde994f946a661..3095232015ecf4385e271751c873196abbcf0c03 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -576,10 +576,9 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
-     }
- 
-     protected void tryAddFrost() {
--        if (!this.getBlockStateOnLegacy().isAir()) {
-             int ticksFrozen = this.getTicksFrozen();
-             if (ticksFrozen > 0) {
--                AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+@@ -561,13 +561,29 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     private void updateFrozenEffectMovementSpeedPenalty() {
+         AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+         if (speed != null) {
++<<<<<<< ours
+             if (this.getTicksFrozen() > 0) {
++=======
++            if (speed.getModifier(SPEED_MODIFIER_POWDER_SNOW_ID) != null) {
++                speed.removeModifier(SPEED_MODIFIER_POWDER_SNOW_ID);
++            }
++        }
++    }
++
++    protected void tryAddFrost() {
++            int ticksFrozen = this.getTicksFrozen();
++            if (ticksFrozen > 0) {
 +                AttributeInstance speed = this.getBlockStateOnLegacy().isAir() ? null : this.getAttribute(Attributes.MOVEMENT_SPEED); // Gale - Lithium - check frozen ticks before landing block
-                 if (speed == null) {
-                     return;
-                 }
-@@ -587,7 +586,6 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
++                if (speed == null) {
++                    return;
++                }
++
++>>>>>>> old-patch
                  float slowAmount = -0.05F * this.getPercentFrozen();
-                 speed.addTransientModifier(new AttributeModifier(SPEED_MODIFIER_POWDER_SNOW_ID, slowAmount, AttributeModifier.Operation.ADD_VALUE));
+                 speed.addOrUpdateTransientModifier(new AttributeModifier(SPEED_MODIFIER_POWDER_SNOW_ID, slowAmount, AttributeModifier.Operation.ADD_VALUE));
+             } else {
+                 speed.removeModifier(SPEED_MODIFIER_POWDER_SNOW_ID);
              }
 -        }
      }

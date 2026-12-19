@@ -28,10 +28,10 @@ but is so much cheaper than the suffocation check that it's worth
 keeping it.
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index f37ab5a52f7a8be005e1b5f4d439b4ca1a616703..a382c9e094691bccec0b0b9833b8bd21abd6ab71 100644
+index ddd84677a338e7ae034ff65acdea7d5df76772b1..1126e4c2d31ab725d4f4a17db35b66ff826a0883 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -461,7 +461,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -450,7 +450,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          profiler.push("livingEntityBaseTick");
          if (this.isAlive() && this.level() instanceof ServerLevel level) {
              boolean isPlayer = this instanceof Player;
@@ -43,7 +43,7 @@ index f37ab5a52f7a8be005e1b5f4d439b4ca1a616703..a382c9e094691bccec0b0b9833b8bd21
                  this.hurtServer(level, this.damageSources().inWall(), 1.0F);
              } else if (isPlayer && !level.getWorldBorder().isWithinBounds(this.getBoundingBox())) {
                  double dist = level.getWorldBorder().getDistanceToBorder(this) + level.getWorldBorder().getSafeZone();
-@@ -1463,6 +1466,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1474,6 +1477,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.hurtTime > 0;
      }
  

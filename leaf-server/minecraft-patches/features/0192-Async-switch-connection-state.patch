@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayanesuru <hayanesuru@outlook.jp>
+Date: Fri, 9 May 2025 16:55:34 +0900
+Subject: [PATCH] Async switch connection state
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 8ddc422be59adcaf2d6ea8f56faabc6ac315c758..91fc2e22b937428c41ec79e8f55ecf814b79e90c 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -323,11 +323,30 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+     }
+ 
++    // Leaf start - Async switch connection state - syncAfterConfigurationChange removed in 26.4, kept for async protocol switch
++    private static void syncAfterConfigurationChange(final ChannelFuture future) {
++        try {
++            future.syncUninterruptibly();
++        } catch (Exception e) {
++            if (e instanceof java.nio.channels.ClosedChannelException) {
++                LOGGER.info("Connection closed during protocol change");
++            } else {
++                throw e;
++            }
++        }
++    }
++    // Leaf end - Async switch connection state
++
+     public <T extends PacketListener> void setupInboundProtocol(final ProtocolInfo<T> protocol, final T packetListener) {
+         this.validateListener(protocol, packetListener);
+         if (protocol.flow() != this.getReceiving()) {
+             throw new IllegalStateException("Invalid inbound protocol: " + protocol.id());
+         }
++        // Leaf start - Async switch connection state
++        if (org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled && ca.spottedleaf.moonrise.common.util.TickThread.isTickThread()) {
++            this.channel.config().setAutoRead(false);
++        }
++        // Leaf end - Async switch connection state
+ 
+         this.packetListener = packetListener;
+         this.disconnectListener = null;
+@@ -338,7 +357,13 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             configMessage = configMessage.andThen(ctx -> ctx.pipeline().addAfter(HandlerNames.DECODER, HandlerNames.BUNDLER, newBundler));
+         }
+ 
+-        this.channel.writeAndFlush(configMessage);
++        // Leaf start - Async switch connection state
++        io.netty.channel.ChannelFuture cf = this.channel.writeAndFlush(configMessage);
++        if (org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled && ca.spottedleaf.moonrise.common.util.TickThread.isTickThread()) {
++            cf.addListener((ChannelFutureListener) Connection::syncAfterConfigurationChange);
++            return;
++        }
++        // Leaf end - Async switch connection state
+     }
+ 
+     public void setupOutboundProtocol(final ProtocolInfo<?> protocol) {
+@@ -360,6 +385,35 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
+     }
+ 
++    // Leaf start - Async switch connection state
++    public @Nullable ChannelFuture setupOutboundProtocolAsync(final ProtocolInfo<?> protocol) {
++        if (protocol.flow() != this.getSending()) {
++            throw new IllegalStateException("Invalid outbound protocol: " + protocol.id());
++        }
++
++        UnconfiguredPipelineHandler.OutboundConfigurationTask configMessage = UnconfiguredPipelineHandler.setupOutboundProtocol(protocol);
++        BundlerInfo bundlerInfo = protocol.bundlerInfo();
++        if (bundlerInfo != null) {
++            PacketBundleUnpacker newUnbundler = new PacketBundleUnpacker(bundlerInfo);
++            configMessage = configMessage.andThen(
++                ctx -> ctx.pipeline().addAfter(HandlerNames.ENCODER, HandlerNames.UNBUNDLER, newUnbundler)
++            );
++        }
++
++        Connection.ClientboundDisconnectPacketType pendingDisconnectPacketType = switch (protocol.id()) {
++            case HANDSHAKING, STATUS -> Connection.ClientboundDisconnectPacketType.NONE;
++            case LOGIN -> Connection.ClientboundDisconnectPacketType.LOGIN;
++            case PLAY, CONFIGURATION -> Connection.ClientboundDisconnectPacketType.STRICT;
++        };
++        io.netty.channel.ChannelFuture cf = this.channel.writeAndFlush(configMessage.andThen(ctx -> this.disconnectPacketType = pendingDisconnectPacketType));
++        if (org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled) {
++            cf.addListener((ChannelFutureListener) Connection::syncAfterConfigurationChange);
++            return cf;
++        }
++        return null;
++    }
++    // Leaf end - Async switch connection state
++
+     public void setListenerForServerboundHandshake(final PacketListener packetListener) {
+         if (this.packetListener != null) {
+             throw new IllegalStateException("Listener already set");
+diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+index 9c9666a6fb8aca2cdd1791c929104a3efefb564f..d26c4891678674cfc6e3019d2f5369134107c438 100644
+--- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+@@ -193,11 +193,33 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+         this.finishCurrentTask(ServerCodeOfConductConfigurationTask.TYPE);
+     }
+ 
++    private volatile boolean changingState = false; // Leaf - Async switch connection state
+     @Override
+     public void handleConfigurationFinished(final ServerboundFinishConfigurationPacket packet) {
++        // Leaf start - Async switch connection state
++        if (org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled && !changingState) {
++            changingState = true;
++            this.finishCurrentTask(JoinWorldTask.TYPE);
++            this.connection.setupOutboundProtocolAsync(GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(this.server.registryAccess()))).addListener(l -> {
++                try {
++                    PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor());
++                } catch (net.minecraft.server.RunningOnDifferentThreadException var5) {
++                } catch (io.papermc.paper.util.ServerStopRejectedExecutionException ignored) { // Paper - do not prematurely disconnect players on stop
++                } catch (java.util.concurrent.RejectedExecutionException ignored) {
++                    this.connection.disconnect(Component.translatable("multiplayer.disconnect.server_shutdown"));
++                } catch (ClassCastException exception) {
++                    LOGGER.error("Received {} that couldn't be processed", packet.getClass(), exception);
++                    this.connection.disconnect(Component.translatable("multiplayer.disconnect.invalid_packet"));
++                }
++            });
++            return;
++        }
++        // Leaf end - Async switch connection state
+         PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor());
++        if (!org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled) { // Leaf - Async switch connection state
+         this.finishCurrentTask(JoinWorldTask.TYPE);
+         this.connection.setupOutboundProtocol(GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(this.server.registryAccess())));
++        } // Leaf - Async switch connection state
+ 
+         try {
+             PlayerList playerList = this.server.getPlayerList();
+diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+index fe239e6919005760162cd2cbc8fa9b71c966c738..bdee147717e9812644a08a6cb393f6b7ca77b9ac 100644
+--- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+@@ -151,7 +151,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+     public void disconnect(final Component component) {
+         try {
+             // Gale start - Pufferfish - do not log disconnections with null id
+-            if (!org.galemc.gale.configuration.GaleGlobalConfiguration.get().logToConsole.nullIdDisconnections && this.authenticatedProfile != null && this.authenticatedProfile.id() == null) {
++            if (!org.galemc.gale.configuration.GaleGlobalConfiguration.get().logToConsole.nullIdDisconnections && this.resolvedUserProfile != null && this.resolvedUserProfile.id() == null) {
+                 String reasonString = component.getString();
+                 if ("Disconnected".equals(reasonString) || Component.translatable("multiplayer.disconnect.generic").getString().equals(reasonString)) {
+                     return;
+@@ -512,13 +512,32 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+     }
+ 
+     private final java.util.concurrent.atomic.AtomicBoolean hasAppliedCompression = new java.util.concurrent.atomic.AtomicBoolean(false); // Paper - only configure compression once but prior to main thread handoff
++    private volatile boolean changingState = false; // Leaf - Async switch connection state
+ 
+     @Override
+     public void handleLoginAcknowledgement(final ServerboundLoginAcknowledgedPacket packet) {
+         if (!hasAppliedCompression.getAndSet(true)) this.applyConnectionOptions(this.loginFinishedPacketEnableOptions()); // Paper - only configure compression once but prior to main thread handoff
++        // Leaf start - Async switch connection state
++        if (org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled && !changingState) {
++            changingState = true;
++            this.connection.setupOutboundProtocolAsync(ConfigurationProtocols.CLIENTBOUND).addListener(l -> {
++                try {
++                    net.minecraft.network.protocol.PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor());
++                } catch (net.minecraft.server.RunningOnDifferentThreadException var5) {
++                } catch (io.papermc.paper.util.ServerStopRejectedExecutionException ignored) { // Paper - do not prematurely disconnect players on stop
++                } catch (java.util.concurrent.RejectedExecutionException ignored) {
++                    this.connection.disconnect(Component.translatable("multiplayer.disconnect.server_shutdown"));
++                } catch (ClassCastException exception) {
++                    LOGGER.error("Received {} that couldn't be processed", packet.getClass(), exception);
++                    this.connection.disconnect(Component.translatable("multiplayer.disconnect.invalid_packet"));
++                }
++            });
++            return;
++        }
++        // Leaf end - Async switch connection state
+         net.minecraft.network.protocol.PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor()); // CraftBukkit
+         Validate.validState(this.state == ServerLoginPacketListenerImpl.State.PROTOCOL_SWITCHING, "Unexpected login acknowledgement packet");
+-        this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
++        if (!org.dreeam.leaf.config.modules.network.AlternativeJoin.enabled) this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND); // Leaf - Async switch connection state
+         CommonListenerCookie cookie = CommonListenerCookie.createInitial(Objects.requireNonNull(this.resolvedUserProfile), this.transferred);
+         ServerConfigurationPacketListenerImpl configPacketListener = new ServerConfigurationPacketListenerImpl(this.server, this.connection, cookie);
+         this.connection.setupInboundProtocol(ConfigurationProtocols.SERVERBOUND, configPacketListener);

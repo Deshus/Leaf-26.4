@@ -20,7 +20,6 @@ subprojects {
     }
 
     repositories {
-        mavenCentral()
         maven(paperMavenPublicUrl)
         maven(leafMavenPublicUrl)
     }

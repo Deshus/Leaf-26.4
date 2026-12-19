@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 05:24:51 +0300
+Subject: [PATCH] ShapelessRecipe: restore Leaf predicate-detection for stacked
+ matching
+
+Port dropped the needsStackedMatching loop from mc patch 0008, so predicate recipes built via the 4-arg (vanilla) ctor took the greedy Gale branch and failed ShapelessRecipeMatchTest.predicate_plusRegular_renamedSatisfiesPredicateOnly. Restored byte-for-byte from leaf-ref 26.3 (blob b2d9391c).
+
+diff --git a/net/minecraft/world/item/crafting/ShapelessRecipe.java b/net/minecraft/world/item/crafting/ShapelessRecipe.java
+index 431316a2d2f1e14cdf2edc7bf414b00416de645e..b2d9391c09c43249d8b00c31b201151e79c04404 100644
+--- a/net/minecraft/world/item/crafting/ShapelessRecipe.java
++++ b/net/minecraft/world/item/crafting/ShapelessRecipe.java
+@@ -47,7 +47,13 @@ public class ShapelessRecipe extends NormalCraftingRecipe {
+         this(commonInfo, bookInfo, result, ingredients, false);
+     }
+     public ShapelessRecipe(final Recipe.CommonInfo commonInfo, final CraftingRecipe.CraftingBookInfo bookInfo, final ItemStackTemplate result, final List<Ingredient> ingredients, boolean isBukkit) {
+-        this.isBukkit = isBukkit;
++        // Leaf start - Predicate ingredients need Paper's order-independent matching, the simple first-match loop below can't handle them
++        boolean needsStackedMatching = isBukkit;
++        for (int i = 0, size = ingredients.size(); !needsStackedMatching && i < size; i++) {
++            needsStackedMatching = ingredients.get(i).stackPredicate != null;
++        }
++        this.isBukkit = needsStackedMatching;
++        // Leaf end - Predicate ingredients need Paper's order-independent matching, the simple first-match loop below can't handle them
+         // Gale end - Airplane - simpler ShapelessRecipe comparison for vanilla
+         super(commonInfo, bookInfo);
+         this.result = result;

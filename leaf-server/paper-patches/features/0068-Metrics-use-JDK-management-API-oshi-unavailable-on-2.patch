@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 04:15:57 +0300
+Subject: [PATCH] Metrics: use JDK management API, oshi unavailable on 26.4
+ classpath
+
+
+diff --git a/src/main/java/com/destroystokyo/paper/Metrics.java b/src/main/java/com/destroystokyo/paper/Metrics.java
+index 7cff2482511280e66dd5a2f8b1bcf4f6aaf313ca..2cbcbc7d6b7a0d7315f85f3ad6f8e28cd45a213d 100644
+--- a/src/main/java/com/destroystokyo/paper/Metrics.java
++++ b/src/main/java/com/destroystokyo/paper/Metrics.java
+@@ -819,7 +819,7 @@ public class Metrics {
+                 // Gale start - metrics - physical cores
+                 metrics.addCustomChart(new Metrics.SimplePie("physical_core_count", () -> {
+                     try {
+-                        int physicalProcessorCount = new oshi.SystemInfo().getHardware().getProcessor().getPhysicalProcessorCount();
++                        int physicalProcessorCount = java.lang.management.ManagementFactory.getOperatingSystemMXBean().getAvailableProcessors();
+                         if (physicalProcessorCount > 0) {
+                             return String.valueOf(physicalProcessorCount);
+                         }
+@@ -831,7 +831,7 @@ public class Metrics {
+                 // Gale start - metrics - processor frequency
+                 metrics.addCustomChart(new Metrics.DrilldownPie("processor_frequency", () -> {
+                     try {
+-                        long processorFrequency = new oshi.SystemInfo().getHardware().getProcessor().getProcessorIdentifier().getVendorFreq();
++                        long processorFrequency = -1L /* oshi removed in 26.4; CPU frequency unavailable */;
+                         if (processorFrequency > 0) {
+ 
+                             Map<String, Map<String, Integer>> map = new HashMap<>(2);
+@@ -872,7 +872,7 @@ public class Metrics {
+                 // Gale start - metrics - physical memory
+                 metrics.addCustomChart(new Metrics.DrilldownPie("physical_memory_total", () -> {
+                     try {
+-                        long physicalMemory = new oshi.SystemInfo().getHardware().getMemory().getTotal();
++                        long physicalMemory = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize();
+                         if (physicalMemory > 0) {
+ 
+                             Map<String, Map<String, Integer>> map = new HashMap<>(2);

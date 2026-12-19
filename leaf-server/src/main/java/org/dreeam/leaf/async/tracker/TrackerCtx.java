@@ -224,7 +224,7 @@ public final class TrackerCtx {
         ItemStack item = itemFrame.getItem();
         for (ServerPlayerConnection connection : tracker.seenBy()) {
             ServerPlayer serverPlayer = connection.getPlayer(); // Paper
-            savedData.tickCarriedBy(serverPlayer, item, itemFrame);
+            savedData.tickCarriedBy(serverPlayer, item);
             Packet<?> updatePacket = savedData.getUpdatePacket(mapId, serverPlayer);
             if (updatePacket != null) {
                 send(serverPlayer.connection, updatePacket);

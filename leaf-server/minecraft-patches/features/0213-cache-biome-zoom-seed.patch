@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayanesuru <hayanesuru@outlook.jp>
+Date: Sat, 1 Aug 2026 08:56:01 +0900
+Subject: [PATCH] cache biome zoom seed
+
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index e78da56cee6494e63f4be238042a5916aea9611c..3b1c4c31cb3d8921224758ef98b4b76f033cb628 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -759,7 +759,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         this.waypointManager = new ServerWaypointManager(this); // Paper - optimize ServerWaypointManager with locator bar disabled
+         this.environmentAttributes = EnvironmentAttributeSystem.builder().addDefaultLayers(this).build();
+         this.uncachedBiomeResolver = new BiomeManager(
+-            this.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(this.getChunkSource().randomState()), BiomeManager.obfuscateSeed(seed)
++            this.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(this.getChunkSource().randomState()), options.biomeZoomSeed() // Leaf - cache biome zoom seed
+         );
+         this.updateSkyBrightness();
+         // Paper start - rewrite chunk system
+diff --git a/net/minecraft/world/level/levelgen/WorldOptions.java b/net/minecraft/world/level/levelgen/WorldOptions.java
+index b23dd531d284647e614f07f134c41e70593d5c04..4d58651cbaedb3035b7d8d8f367afc3f980da295 100644
+--- a/net/minecraft/world/level/levelgen/WorldOptions.java
++++ b/net/minecraft/world/level/levelgen/WorldOptions.java
+@@ -38,6 +38,7 @@ public class WorldOptions {
+         : new WorldOptions("North Carolina".hashCode(), true, true);
+     // Leaf end - Matter - Secure Seed
+     private final long seed;
++    private final long biomeZoomSeed; // Leaf - cache biome zoom seed
+     private long[] featureSeed = su.plo.matter.Globals.createRandomWorldSeed(); // Leaf - Matter - Secure Seed
+     private final boolean generateStructures;
+     private final boolean generateBonusChest;
+@@ -79,8 +80,15 @@ public class WorldOptions {
+         this.generateStructures = generateStructures;
+         this.generateBonusChest = generateBonusChest;
+         this.legacyCustomOptions = legacyCustomOptions;
++        this.biomeZoomSeed = net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(seed); // Leaf - cache biome zoom seed
+     }
+ 
++    // Leaf start - cache biome zoom seed
++    public long biomeZoomSeed() {
++        return this.biomeZoomSeed;
++    }
++    // Leaf end - cache biome zoom seed
++
+     public long seed() {
+         return this.seed;
+     }

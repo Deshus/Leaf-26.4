@@ -64,7 +64,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("cn.dreeam.leaf:leaf-api:26.3.local-SNAPSHOT")
+    compileOnly("cn.dreeam.leaf:leaf-api:26.4.local-SNAPSHOT")
 }
 
 java {
@@ -83,7 +83,7 @@ java {
 <dependency>
     <groupId>cn.dreeam.leaf</groupId>
     <artifactId>leaf-api</artifactId>
-    <version>26.3.local-SNAPSHOT</version>
+    <version>26.4.local-SNAPSHOT</version>
     <scope>provided</scope>
 </dependency>
 ```

@@ -3,6 +3,7 @@ package org.dreeam.leaf.command.subcommands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.dedicated.DedicatedServer;
 import org.dreeam.leaf.command.LeafCommand;
 import org.dreeam.leaf.command.PermissionedLeafSubcommand;
 import org.dreeam.leaf.config.LeafConfig;
@@ -31,7 +32,7 @@ public final class ReloadCommand extends PermissionedLeafSubcommand {
     private void doGaleReload(final CommandSender sender) {
         Command.broadcastCommandMessage(sender, Component.text("Reloading Gale config...", NamedTextColor.GREEN));
 
-        MinecraftServer server = ((CraftServer) sender.getServer()).getServer();
+        DedicatedServer server = (DedicatedServer) ((CraftServer) sender.getServer()).getServer();
         server.galeConfigurations.reloadConfigs(server);
         server.server.reloadCount++;
 

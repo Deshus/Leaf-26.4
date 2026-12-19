@@ -1,6 +1,6 @@
 --- a/paper-server/build.gradle.kts
 +++ b/paper-server/build.gradle.kts
-@@ -8,34 +_,53 @@
+@@ -8,34 +_,53 @@ plugins {
      `maven-publish`
      idea
      id("io.papermc.paperweight.core")
@@ -14,7 +14,7 @@
 +val leafMavenPublicUrl = "https://maven.leafmc.one/snapshots/" // Leaf - project setup - Add publish repo
  
  dependencies {
-     mache("io.papermc:mache:26.3+build.2")
+     mache("io.papermc:mache:26.4+build.1")
 -    paperclip("io.papermc:paperclip:3.0.4")
 +    // Leaf - Use leafclip - paperclip is included in QuantumLeaper
  }
@@ -23,6 +23,9 @@
      minecraftVersion = providers.gradleProperty("mcVersion")
      gitFilePatches = false
  
+-    //updatingMinecraft {
+-    //    oldPaperCommit = "26e0e6344fe7625e70cdf32b89e7aea11d6fb3b2"
+-    //}
 +    // Leaf start - project setup
 +    val leaf = forks.register("leaf") {
 +        upstream.patchDir("paperServer") {
@@ -36,9 +39,9 @@
 +    activeFork = leaf
 +    // Leaf end - project setup
 +
-     updatingMinecraft {
-         //oldPaperCommit = "e5fe71723e2ffde7cc9fafc085ac3bb73e63175e"
-     }
++    updatingMinecraft {
++        oldPaperCommit = "827eeeb9077c4cc7231eaacb7ffcf597d4fedd9f" // Leaf - Previous upstream base for 26.4 port (patches were last rebuilt at this commit)
++    }
  }
  
 +// Leaf - Disable Paper checkstyle
@@ -56,11 +59,10 @@
      )
  }
  
-@@ -91,7 +_,22 @@
+@@ -91,6 +_,28 @@ if (project.providers.gradleProperty("publishDevBundle").isPresent) {
      }
  }
  
--val log4jPlugins = sourceSets.create("log4jPlugins")
 +// Leaf start - project setup
 +sourceSets {
 +    main {
@@ -72,15 +74,21 @@
 +        resources { srcDir("../paper-server/src/test/resources") }
 +    }
 +}
++// Leaf end - project setup
 +
++// Leaf start - restore log4jPlugins removed by Paper (pearl migration); needed for GUI HighlightErrorConverter (mc 0001)
 +val log4jPlugins = sourceSets.create("log4jPlugins") {
 +    java { srcDir("../paper-server/src/log4jPlugins/java") }
 +}
-+// Leaf end - project setup
- configurations.named(log4jPlugins.compileClasspathConfigurationName) {
-     extendsFrom(configurations.compileClasspath.get())
- }
-@@ -114,7 +_,17 @@
++configurations.named(log4jPlugins.compileClasspathConfigurationName) {
++    extendsFrom(configurations.compileClasspath.get())
++}
++val alsoShade: Configuration = configurations.create("alsoShade")
++// Leaf end - restore log4jPlugins removed by Paper (pearl migration)
+ 
+ configurations.consumable("runtimeConfiguration") {
+     attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+@@ -109,7 +_,17 @@ abstract class MockitoAgentProvider : CommandLineArgumentProvider {
  }
  
  dependencies {
@@ -99,20 +107,29 @@
      implementation(platform("ca.spottedleaf.leafpile:bom:1.3.3"))
      implementation("ca.spottedleaf.leafpile:common")
      implementation("ca.spottedleaf.leafpile:concurrentutil")
-@@ -135,14 +_,20 @@
-     runtimeOnly(log4jPlugins.output)
-     alsoShade(log4jPlugins.output)
+@@ -120,6 +_,19 @@ dependencies {
+     implementation("io.papermc.pearl:pearl-console-log4j")
+     implementation("net.kyori:adventure-text-serializer-ansi")
  
--    implementation("com.velocitypowered:velocity-native:4.1.0") {
-+    implementation("com.velocitypowered:velocity-native:4.3.2-20261103.192818-3") { // Leaf - Bump Dependencies
++    // Leaf start - restore log4j-core + plugin shading removed by Paper (pearl migration)
++    /*
++      Required to add the missing Log4j2Plugins.dat file from log4j-core
++      which has been removed by Mojang. Without it, log4j has to classload
++      all its classes to check if they are plugins.
++      Scanning takes about 1-2 seconds so adding this speeds up the server start.
++     */
++    implementation("org.apache.logging.log4j:log4j-core:2.26.0")
++    log4jPlugins.annotationProcessorConfigurationName("org.apache.logging.log4j:log4j-core:2.26.0") // Needed to generate meta for our Log4j plugins
++    runtimeOnly(log4jPlugins.output)
++    alsoShade(log4jPlugins.output)
++    // Leaf end - restore log4j-core + plugin shading removed by Paper (pearl migration)
++
+     implementation("com.velocitypowered:velocity-native:4.3.2-SNAPSHOT") {
          isTransitive = false
      }
--    implementation("io.netty:netty-codec-haproxy:4.2.16.Final") // Add support for proxy protocol
-+    implementation("io.netty:netty-codec-haproxy:4.2.17.Final") // Add support for proxy protocol
-     implementation("org.apache.logging.log4j:log4j-iostreams:2.26.0")
--    implementation("org.ow2.asm:asm-commons:9.9.1")
-+    implementation("org.ow2.asm:asm-commons:9.10.1") // Leaf - Bump Dependencies
-     implementation("org.spongepowered:configurate-yaml:4.2.0")
+@@ -128,6 +_,12 @@ dependencies {
+     implementation("org.ow2.asm:asm-commons:9.11.1")
+     implementation("org.geysermc.configurate:configurate-yaml:4.3.0")
  
 +    // Purpur start
 +    implementation("org.mozilla:rhino-runtime:1.7.15.1")
@@ -123,7 +140,7 @@
      // Deps that were previously in the API but have now been moved here for backwards compat, eventually to be removed
      runtimeOnly("commons-lang:commons-lang:2.6")
      runtimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
-@@ -153,40 +_,57 @@
+@@ -138,40 +_,56 @@ dependencies {
      }
  
      testImplementation("io.github.classgraph:classgraph:4.8.184") // For mob goal test
@@ -133,7 +150,7 @@
 -    testImplementation("org.hamcrest:hamcrest:2.2")
 -    testImplementation("org.mockito:mockito-core:5.22.0")
 -    mockitoAgent("org.mockito:mockito-core:5.22.0") { isTransitive = false } // Configure mockito agent that is needed in newer java versions
--    testImplementation("org.ow2.asm:asm-tree:9.9.1")
+-    testImplementation("org.ow2.asm:asm-tree:9.11.1")
 +    // Leaf start - Bump Dependencies
 +    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.0")
 +    testImplementation("org.junit.jupiter:junit-jupiter:6.1.0")
@@ -141,7 +158,6 @@
 +    testImplementation("org.hamcrest:hamcrest:3.0")
 +    testImplementation("org.mockito:mockito-core:5.23.0")
 +    mockitoAgent("org.mockito:mockito-core:5.23.0") { isTransitive = false } // Configure mockito agent that is needed in newer java versions
-+    testImplementation("org.ow2.asm:asm-tree:9.10.1")
 +    // Leaf end - Bump Dependencies
      testImplementation("org.junit-pioneer:junit-pioneer:2.3.0") // CartesianTest
  
@@ -149,14 +165,13 @@
      // Spark
 -    implementation("me.lucko:spark-api:0.1-20240720.200737-2")
 -    implementation("me.lucko:spark-paper:1.10.191")
--}
 +    implementation("me.lucko:spark-api:0.1-dev-284ead8-20260826.125727-1")
 +    implementation("me.lucko:spark-paper:1.10-dev-284ead8-20260826.125812-1")
 +
-+    implementation("io.netty:netty-all:4.2.17.Final")
++    implementation("io.netty:netty-all:4.2.19.Final")
 +    // Leaf end - Bump Dependencies
-+}
-+
+ }
+ 
 +// Gale start - hide irrelevant compilation warnings
 +tasks.withType<JavaCompile> {
 +    val compilerArgs = options.compilerArgs
@@ -167,7 +182,7 @@
 +    compilerArgs.addAll(listOf("-Xmaxerrs", "513317")) // Leaf - Increase compiling error count limit
 +}
 +// Gale end - hide irrelevant compilation warnings
- 
++
  tasks.jar {
      manifest {
          val git = Git(rootProject.layout.projectDirectory.path)
@@ -197,7 +212,47 @@
              "Build-Number" to (build ?: ""),
              "Build-Time" to buildTime.toString(),
              "Git-Branch" to gitBranch,
-@@ -264,7 +_,7 @@
+@@ -188,6 +_,17 @@ tasks.compileTestJava {
+     options.compilerArgs.add("-parameters")
+ }
+ 
++// Leaf start - restore log4jPlugins graalvm metadata removed by Paper (pearl migration)
++tasks.named<JavaCompile>(log4jPlugins.compileJavaTaskName) {
++    options.compilerArgs.addAll(
++        listOf(
++            "-Alog4j.graalvm.groupId=${project.group}",
++            "-Alog4j.graalvm.artifactId=${project.name}"
++        )
++    )
++}
++// Leaf end - restore log4jPlugins graalvm metadata removed by Paper (pearl migration)
++
+ // Bump compile tasks to 1GB memory to avoid OOMs
+ tasks.withType<JavaCompile>().configureEach {
+     options.forkOptions.memoryMaximumSize = "1G"
+@@ -202,6 +_,21 @@ tasks.check {
+     dependsOn(scanJarForBadCalls)
+ }
+ 
++// Leaf start - shade log4jPlugins output into the jar (block removed by Paper pearl migration)
++tasks.jar {
++    val archiveOperations = services.archiveOperations
++    from(alsoShade.elements.map {
++        it.map { f ->
++            if (f.asFile.isFile) {
++                archiveOperations.zipTree(f.asFile)
++            } else {
++                f.asFile
++            }
++        }
++    })
++}
++// Leaf end - shade log4jPlugins output into the jar
++
+ tasks.test {
+     include("**/**TestSuite.class")
+     workingDir = temporaryDir
+@@ -226,7 +_,7 @@ tasks.withType<io.papermc.paperweight.tasks.CreateBundlerJar>().configureEach {
      )
  }
  
@@ -206,7 +261,7 @@
  idea {
      module {
          generatedSourceDirs.add(generatedDir.toFile())
-@@ -316,6 +_,8 @@
+@@ -278,6 +_,8 @@ fun TaskContainer.registerRunTask(
      val memoryGb = providers.gradleProperty("paper.runMemoryGb").getOrElse("2")
      minHeapSize = "${memoryGb}G"
      maxHeapSize = "${memoryGb}G"
@@ -215,7 +270,7 @@
  
      doFirst {
          workingDir.mkdirs()
-@@ -346,6 +_,14 @@
+@@ -308,6 +_,14 @@ tasks.registerRunTask("runPaperclip") {
      mainClass.set(null as String?)
  }
  
@@ -230,7 +285,7 @@
  fill {
      project("paper")
      versionFamily(paperweight.minecraftVersion.map { it.split(".", "-").takeWhile { part -> part.toIntOrNull() != null }.take(2).joinToString(".") })
-@@ -356,9 +_,52 @@
+@@ -318,9 +_,52 @@ fill {
  
          downloads {
              register("server:default") {

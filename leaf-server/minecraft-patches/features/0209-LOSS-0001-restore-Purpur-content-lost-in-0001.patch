@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:38:51 +0300
+Subject: [PATCH] LOSS-0001: restore Purpur content lost in 0001
+
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index eaeadf0bc14d5fd6808cbb0bc4661786c59f7099..430073327536b48e2254f3b9e7cd0b67c12b7ad3 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1419,7 +1419,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+                     final long ticksBehind = Math.max(1L, this.tickSchedule.getPeriodsAhead(thisTickNanos, tickStart));
+                     final long catchup = (long)Math.max(
+                         1,
+-                        io.papermc.paper.configuration.GlobalConfiguration.get().misc.catchupTicks.or(5)
++                        org.purpurmc.purpur.PurpurConfig.tpsCatchup ? io.papermc.paper.configuration.GlobalConfiguration.get().misc.catchupTicks.or(5) : 1 // Purpur - Configurable TPS Catchup
+                     );
+ 
+                     lagging = this.getTPS5s() < org.purpurmc.purpur.PurpurConfig.laggingThreshold; // Purpur - Lagging threshold // Gale - Purpur - 5-second TPS average
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index a5d361c20be7aa23df3d9ae6d60f10cbe3d0de04..32b0756a1cd469f5d15f1f1f32b7567592bcb8fe 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -3468,20 +3468,22 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             this.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.TELEPORT);
+         }
+ 
+-        ServerLevel toLevel = ((org.bukkit.craftbukkit.CraftWorld) to.getWorld()).getHandle();
+-        if (this.level() == toLevel) {
+-            this.connection.internalTeleport(to);
+-        } else {
+-            this.teleport(new TeleportTransition(
+-                toLevel,
+-                org.bukkit.craftbukkit.util.CraftLocation.toVec3(to),
+-                Vec3.ZERO,
+-                to.getYaw(),
+-                to.getPitch(),
+-                net.minecraft.world.entity.Relative.ALL,
+-                TeleportTransition.DO_NOTHING
+-            ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN));
+-        }
++        ServerLevel toLevel = to.getWorld() != null ? ((org.bukkit.craftbukkit.CraftWorld) to.getWorld()).getHandle() : (ServerLevel) this.level();
++        toLevel.getChunkSource().addTicketWithRadius(
++            net.minecraft.server.level.TicketType.POST_TELEPORT,
++            new net.minecraft.world.level.ChunkPos(net.minecraft.util.Mth.floor(to.getX()) >> 4, net.minecraft.util.Mth.floor(to.getZ()) >> 4),
++            1
++        );
++
++        this.teleport(new TeleportTransition(
++            toLevel,
++            org.bukkit.craftbukkit.util.CraftLocation.toVec3(to),
++            Vec3.ZERO,
++            to.getYaw(),
++            to.getPitch(),
++            java.util.Collections.emptySet(),
++            TeleportTransition.DO_NOTHING
++        ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN));
+     }
+     // Purpur end - Add option to teleport to spawn if outside world border
+ 
+diff --git a/net/minecraft/world/entity/EquipmentSlot.java b/net/minecraft/world/entity/EquipmentSlot.java
+index dfa2fa4e4ca350d0da785629bf3ad9927a499e8c..9dd65e92847029464452355c18727ea21bdbdc7b 100644
+--- a/net/minecraft/world/entity/EquipmentSlot.java
++++ b/net/minecraft/world/entity/EquipmentSlot.java
+@@ -20,6 +20,7 @@ public enum EquipmentSlot implements StringRepresentable {
+     public static final int NO_COUNT_LIMIT = 0;
+     public static final EquipmentSlot[] VALUES_ARRAY = values(); // Gale - JettPack - reduce array allocations
+     public static final List<EquipmentSlot> VALUES = List.of(values());
++    public static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}; // Leaf - Old Blast Protection explosion knockback
+     public static final StringRepresentable.EnumCodec<EquipmentSlot> CODEC = StringRepresentable.fromEnum(EquipmentSlot::values);
+     public static final StreamCodec<ByteBuf, EquipmentSlot> STREAM_CODEC = ByteBufCodecs.enumCodec(EquipmentSlot.class, s -> s.id);
+     private final EquipmentSlot.Type type;
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 35fc71d82796f856af4490a87ba82c0c9bd89468..4fd69e01cb0ac71b8351d7324303724190a2c1c4 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+ import java.util.ArrayList;
+ import java.util.HashSet;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Optional;
+ import java.util.Set;
+ import net.minecraft.core.BlockPos;
+@@ -523,7 +524,7 @@ public class ServerExplosion implements Explosion {
+                             double knockbackResistance = entity instanceof LivingEntity livingEntity
+                                 ? livingEntity.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE)
+                                 : 0.0;
+-                            double knockbackPower = (1.0 - dist) * exposure * knockbackMultiplier * (1.0 - knockbackResistance);
++                            double knockbackPower = getExplosionKnockback(entity, (1.0 - dist) * exposure * knockbackMultiplier, knockbackResistance); // Leaf - Old Blast Protection explosion knockback
+                             Vec3 knockback = direction.scale(knockbackPower);
+                             // CraftBukkit start - Call EntityKnockbackEvent
+                             if (entity instanceof LivingEntity livingEntity) {
+@@ -554,6 +555,52 @@ public class ServerExplosion implements Explosion {
+         }
+     }
+ 
++    // Leaf start - Old Blast Protection explosion knockback
++    private static double getExplosionKnockback(final Entity entity, final double velocity, final double knockbackResistance) {
++        if (!org.dreeam.leaf.config.modules.gameplay.Knockback.oldBlastProtectionKnockbackBehavior) {
++            return velocity * (1.0 - knockbackResistance);
++        }
++
++        // Only LivingEntity is affected by explosion knockback resistance attribute
++        // Others are `1.0-0=1` so the result is same as `velocity`
++        // Defined in `knockbackResistance` in `hurtEntities`
++        if (!(entity instanceof LivingEntity livingEntity)) {
++            return velocity;
++        }
++
++        // Old BLAST_PROTECTION logic
++        // BLAST_PROTECTION used ARMOR_SLOTS for slot types
++        // See 1.20.4's ProtectionEnchantment#getExplosionKnockbackAfterDampener,
++        // EnchantmentHelper#getEnchantmentLevel, Enchantment#getSlotItems,
++        // EnchantmentHelper#getItemEnchantmentLevel, Enchantments#BLAST_PROTECTION,
++        // these methods/fields for reference.
++        Map<net.minecraft.world.entity.EquipmentSlot, ItemStack> map = com.google.common.collect.Maps.newEnumMap(net.minecraft.world.entity.EquipmentSlot.class);
++
++        for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.ARMOR_SLOTS) {
++            ItemStack itemStack = livingEntity.getItemBySlot(slot);
++            if (!itemStack.isEmpty()) {
++                map.put(slot, itemStack);
++            }
++        }
++
++        Iterable<ItemStack> items = map.values();
++        int i = 0;
++
++        for (ItemStack itemStack : items) {
++            int enchantmentLevel = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLAST_PROTECTION, itemStack);
++            if (enchantmentLevel > i) {
++                i = enchantmentLevel;
++            }
++        }
++
++        if (i > 0) {
++            return velocity * Math.clamp(1.0 - (double) i * 0.15, 0.0, 1.0);
++        }
++
++        return velocity;
++    }
++    // Leaf end - Old Blast Protection explosion knockback
++
+     private void interactWithBlocks(final List<BlockPos> targetBlocks) {
+         List<ServerExplosion.StackCollector> stacks = new ArrayList<>();
+         Util.shuffle(targetBlocks, this.level.random);
+diff --git a/net/minecraft/world/level/block/AnvilBlock.java b/net/minecraft/world/level/block/AnvilBlock.java
+index 6b960eabf972204927d97a330b41c59ca97a3cf3..348b32282d24e00c13b8eac4403d103a7dc02331 100644
+--- a/net/minecraft/world/level/block/AnvilBlock.java
++++ b/net/minecraft/world/level/block/AnvilBlock.java
+@@ -50,10 +50,12 @@ public class AnvilBlock extends FallingBlock {
+     // Purpur start - Anvil repair/damage options
+     @Override
+     protected net.minecraft.world.InteractionResult useItemOn(final net.minecraft.world.item.ItemStack stack, final BlockState state, final Level world, final BlockPos pos, final Player player, final net.minecraft.world.InteractionHand hand, final BlockHitResult hit) {
++        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> hitSound = state.getSounds(world).hitSound().get();
++        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> placeSound = state.getSounds(world).placeSound().get();
+         if (world.purpurConfig.anvilRepairIngotsAmount > 0 && stack.is(net.minecraft.world.item.Items.IRON_INGOT)) {
+             if (stack.getCount() < world.purpurConfig.anvilRepairIngotsAmount) {
+                 // not enough iron ingots, play "error" sound and consume
+-                world.playSound(null, pos, net.minecraft.sounds.SoundEvents.ANVIL_HIT, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
++                world.playSound(null, pos, hitSound, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+                 return net.minecraft.world.InteractionResult.CONSUME;
+             }
+             if (state.is(Blocks.DAMAGED_ANVIL)) {
+@@ -62,19 +64,19 @@ public class AnvilBlock extends FallingBlock {
+                 world.setBlock(pos, Blocks.ANVIL.defaultBlockState().setValue(FACING, state.getValue(FACING)), 3);
+             } else if (state.is(Blocks.ANVIL)) {
+                 // anvil is already fully repaired, play "error" sound and consume
+-                world.playSound(null, pos, net.minecraft.sounds.SoundEvents.ANVIL_HIT, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
++                world.playSound(null, pos, hitSound, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+                 return net.minecraft.world.InteractionResult.CONSUME;
+             }
+             if (!player.getAbilities().instabuild) {
+                 stack.shrink(world.purpurConfig.anvilRepairIngotsAmount);
+             }
+-            world.playSound(null, pos, net.minecraft.sounds.SoundEvents.ANVIL_PLACE, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
++            world.playSound(null, pos, placeSound, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+             return net.minecraft.world.InteractionResult.CONSUME;
+         }
+         if (world.purpurConfig.anvilDamageObsidianAmount > 0 && stack.is(net.minecraft.world.item.Items.OBSIDIAN)) {
+             if (stack.getCount() < world.purpurConfig.anvilDamageObsidianAmount) {
+                 // not enough obsidian, play "error" sound and consume
+-                world.playSound(null, pos, net.minecraft.sounds.SoundEvents.ANVIL_HIT, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
++                world.playSound(null, pos, hitSound, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+                 return net.minecraft.world.InteractionResult.CONSUME;
+             }
+             if (state.is(Blocks.DAMAGED_ANVIL)) {

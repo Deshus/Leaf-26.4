@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hayanesuru <hayanesuru@outlook.jp>
+Date: Tue, 3 Jun 2025 18:51:44 +0900
+Subject: [PATCH] cache getBiome
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/DelegatedLevelAccessor.java b/src/main/java/org/bukkit/craftbukkit/util/DelegatedLevelAccessor.java
+index 43468acd96c12ff9df08f7fd6bf47a7e0586d6e6..6c6485a51357eab7cb9a7de10e8c7b7d2d6fffc7 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/DelegatedLevelAccessor.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/DelegatedLevelAccessor.java
+@@ -260,6 +260,18 @@ public abstract class DelegatedLevelAccessor implements WorldGenLevel {
+         return this.delegate.getBiome(pos);
+     }
+ 
++    @Override
++    public BiomeManager getBiomeManager() {
++        return this.delegate.getBiomeManager();
++    }
++
++    // Leaf start - cache getBiome
++    @Override
++    public Holder<Biome> getBiomeCached(net.minecraft.world.level.chunk.@org.jspecify.annotations.Nullable LevelChunk chunk, BlockPos pos) {
++        return this.delegate.getBiomeCached(chunk, pos);
++    }
++    // Leaf end - cache getBiome
++
+     @Override
+     public Stream<BlockState> getBlockStatesIfLoaded(AABB box) {
+         return this.delegate.getBlockStatesIfLoaded(box);
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/DummyLevelAccessor.java b/src/main/java/org/bukkit/craftbukkit/util/DummyLevelAccessor.java
+index f8818ccef53859e747ea972cf8ab9071cd2c2368..1df0688b1d4920d4d6d89455fccaf97e4f5d0e57 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/DummyLevelAccessor.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/DummyLevelAccessor.java
+@@ -68,6 +68,11 @@ public class DummyLevelAccessor implements WorldGenLevel {
+         return BlackholeTickAccess.emptyLevelList();
+     }
+ 
++    @Override
++    public BiomeManager getBiomeManager() {
++        throw new UnsupportedOperationException("Not supported yet.");
++    }
++
+     @Override
+     public void scheduleTick(BlockPos pos, Block type, int tickDelay) {
+         // Used by ComposterBlock

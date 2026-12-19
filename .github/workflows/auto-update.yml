@@ -2,8 +2,6 @@ name: Automatically update Paper commit hash
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 0 * * *"
 
 jobs:
   fetch_update:
@@ -61,7 +59,7 @@ jobs:
     if: ${{ needs.fetch_update.outputs.update_needed == 'true' }}
     runs-on: ubuntu-latest
     env:
-      MC_VERSION: "26.3"
+      MC_VERSION: "26.4"
       PR_BRANCH: "chore/update-upstream-${{ github.run_number }}"
     steps:
       - name: Checkout Leaf repository

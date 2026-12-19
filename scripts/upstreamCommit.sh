@@ -64,7 +64,7 @@ fi
 
 # Purpur updates
 if [ -n "$purpurHash" ]; then
-    purpur=$(getCommits "PurpurMC/Purpur" "$purpurHash" "ver/26.3") # TODO: Update this on every version update
+    purpur=$(getCommits "PurpurMC/Purpur" "$purpurHash" "ver/26.4") # TODO: Update this on every version update
 
     # Updates found
     if [ -n "$purpur" ]; then
