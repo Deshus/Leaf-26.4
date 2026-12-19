@@ -17,7 +17,7 @@ If you find a bug, first check whether it’s an upstream issue (try running Pap
 2. Describe the steps you take, what happens, and what should happen instead.
 3. Submit the issue, and I’ll do my best to fix it.
 
-I’m interested in finding bugs (since they affect my own server too xd), so please don’t stay silent!
+I’m interested in fixing bugs (since they affect my own server too xd), so please don’t stay silent!
 
 
 ### Img. 1 - i got upset
