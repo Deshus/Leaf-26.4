@@ -19,10 +19,10 @@ index a72d8f85bca87199641224415c073236f08ddacc..a659249c9fccc9826e48a157e8514e29
      // Gale end - Gale configuration
  
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 9a7ca026cb73f31f42a4bd45dd4e9144b52c50d8..5fe1a092b4ccf5b2a93f93babec5e722e82037af 100644
+index 46228fe7cbb08376774a409941673b168cea49c3..bd090ead04abe371ebffdf4f3a75ed09b54c08b3 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -600,7 +600,8 @@ public class ServerEntity {
+@@ -610,7 +610,8 @@ public class ServerEntity {
              this.lastPassengers = passengers;
          }
          if (!tracker.seenBy.isEmpty() && this.entity instanceof ItemFrame frame /*&& this.tickCount % 10 == 0*/) { // CraftBukkit - moved tickCount below // Paper - Perf: Only tick item frames if players can see it

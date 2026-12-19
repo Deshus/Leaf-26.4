@@ -5,7 +5,7 @@ Subject: [PATCH] Pre authenticate event
 
 
 diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-index bdee147717e9812644a08a6cb393f6b7ca77b9ac..ae4b0dabf09e07fc8826fc482180e0270e6af86a 100644
+index 3844397edc5ae606786309a225da735e762f3148..093ad374cfa139791caf675fc6659d75c0bdfada 100644
 --- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 @@ -205,7 +205,10 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
@@ -17,6 +17,6 @@ index bdee147717e9812644a08a6cb393f6b7ca77b9ac..ae4b0dabf09e07fc8826fc482180e027
 +            boolean shouldAuthenticate = new org.dreeam.leaf.event.AsyncPreAuthenticateEvent(requestedUsername, requestedUuid, connection.getRemoteAddress(), !server.usesAuthentication()).callEvent();
 +            if (shouldAuthenticate && !this.connection.isMemoryConnection()) {
 +                // Leaf end - pre authenticate event
-                 int protocolVersion = SharedConstants.getCurrentVersion().protocolVersion();
+                 int protocolVersion = Objects.requireNonNullElse(this.connection.channel.attr(io.papermc.paper.network.ChannelAttributes.KEY_EXCHANGE_PROTOCOL_VERSION).get(), SharedConstants.getCurrentVersion().protocolVersion()); // Paper - Allow overriding the key exchange protocol version
                  String serverName = "server";
                  SessionKeyExchange.ServerSideFactory infoFactory = this.server.connectionPeerFactory();

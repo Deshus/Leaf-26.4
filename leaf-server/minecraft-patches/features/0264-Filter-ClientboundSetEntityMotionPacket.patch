@@ -25,7 +25,7 @@ The only entities needing this are:
 This filter helps keep unneeded packets reduced, but also ensures that we keep smooth visual gameplay
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 874c83bbb6a853728e98939312badbaca778029b..9a7ca026cb73f31f42a4bd45dd4e9144b52c50d8 100644
+index 9508cb5e217c0f310658947c4eb399656e215dc9..46228fe7cbb08376774a409941673b168cea49c3 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -222,7 +222,13 @@ public class ServerEntity {
@@ -43,7 +43,7 @@ index 874c83bbb6a853728e98939312badbaca778029b..9a7ca026cb73f31f42a4bd45dd4e9144
                              this.synchronizer.sendToTrackingPlayers(new ClientboundSetEntityMotionPacket(this.entity.getId(), this.lastSentMovement));
                          }
                      }
-@@ -655,7 +661,13 @@ public class ServerEntity {
+@@ -665,7 +671,13 @@ public class ServerEntity {
                                      new ClientboundSetEntityMotionPacket(this.entity.getId(), this.lastSentMovement),
                                      new ClientboundProjectilePowerPacket(projectile.getId(), projectile.accelerationPower)
                                  )));

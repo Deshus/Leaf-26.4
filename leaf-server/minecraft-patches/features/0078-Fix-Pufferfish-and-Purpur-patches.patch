@@ -54,10 +54,10 @@ index 04cb39751215261dc483edb02c097170df6a6389..f4514e0140b68f6002b6ae3ac69b981d
              }
          }
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index b9101503d59c339322a459fd43aa9877f395f1b5..fa00849af76e0a820761dca66ed4f573540ad403 100644
+index a7eaf5ff7b9029ca3ab4fe4d313566ca17e78f06..d1885592b743d0fda7ef9bc9ac0c9189853e84b2 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -1411,8 +1411,8 @@ public class ServerGamePacketListenerImpl
+@@ -1406,8 +1406,8 @@ public class ServerGamePacketListenerImpl
              }
  
              if (byteTotal > byteAllowed) {

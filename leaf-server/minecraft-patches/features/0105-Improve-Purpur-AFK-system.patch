@@ -19,7 +19,7 @@ index b18e14f2e41c879178587fec00d8e2c4b743035d..7a9111f08a92b10cdb76efa30b9568c3
              org.purpurmc.purpur.command.DemoCommand.register(dispatcher); // Purpur - Add demo command
              org.purpurmc.purpur.command.PingCommand.register(dispatcher); // Purpur - Add ping command
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index cec272f6232d02607a6c0b18c2c9ede8b1c82fb5..8a3e458ce8d15a8469d3b815c2e2ce52e493a351 100644
+index 779063b7fe12f47dafdd3a88ac8d19d609b60a6f..bf632f18f9966608057591a21326301466f6bf50 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -2729,6 +2729,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -53,10 +53,10 @@ index cec272f6232d02607a6c0b18c2c9ede8b1c82fb5..8a3e458ce8d15a8469d3b815c2e2ce52
              } else {
                  getBukkitEntity().setPlayerListName(prefix + scoreboardName + suffix, true);
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e8419d546 100644
+index 9bcd4a4dabd5366f6a1021de395e60b7fe8f94e5..2e7b390a64cb081bb91f983414abee5835ee8dfd 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -2536,6 +2536,7 @@ public class ServerGamePacketListenerImpl
+@@ -2533,6 +2533,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void handleChatCommand(final ServerboundChatCommandPacket packet) {
@@ -64,7 +64,7 @@ index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e
          this.tryHandleChat(packet.command(), true, () -> {
              // CraftBukkit start - SPIGOT-7346: Prevent disconnected players from executing commands
              if (this.player.hasDisconnected()) {
-@@ -2544,7 +2545,7 @@ public class ServerGamePacketListenerImpl
+@@ -2541,7 +2542,7 @@ public class ServerGamePacketListenerImpl
              // CraftBukkit end
              this.performUnsignedChatCommand(packet.command());
              this.detectCommandRateSpam(packet.command()); // Spigot - spam exclusions
@@ -73,7 +73,7 @@ index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e
      }
  
      // CraftBukkit start
-@@ -2577,6 +2578,7 @@ public class ServerGamePacketListenerImpl
+@@ -2574,6 +2575,7 @@ public class ServerGamePacketListenerImpl
      public void handleSignedChatCommand(final ServerboundChatCommandSignedPacket packet) {
          Optional<LastSeenMessages> unpackedLastSeen = this.unpackAndApplyLastSeen(packet.lastSeenMessages());
          if (!unpackedLastSeen.isEmpty()) {
@@ -81,7 +81,7 @@ index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e
              this.tryHandleChat(packet.command(), true, () -> {
                  // CraftBukkit start - SPIGOT-7346: Prevent disconnected players from executing commands
                  if (this.player.hasDisconnected()) {
-@@ -2585,7 +2587,7 @@ public class ServerGamePacketListenerImpl
+@@ -2582,7 +2584,7 @@ public class ServerGamePacketListenerImpl
                  // CraftBukkit end
                  this.performSignedChatCommand(packet, unpackedLastSeen.get());
                  this.detectCommandRateSpam(packet.command()); // Spigot - spam exclusions
@@ -90,7 +90,7 @@ index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e
          }
      }
  
-@@ -2690,11 +2692,16 @@ public class ServerGamePacketListenerImpl
+@@ -2687,11 +2689,16 @@ public class ServerGamePacketListenerImpl
      }
  
      private void tryHandleChat(final String message, final boolean isCommand, final Runnable chatHandler, final boolean sync) { // CraftBukkit
@@ -108,7 +108,7 @@ index c06e7fc473049e654a96b669d790159b4d8b16fb..1ad43faa8959c3c7213f4f9e79d1243e
              this.player.resetLastActionTime();
              // CraftBukkit start
              if (sync) {
-@@ -2706,6 +2713,43 @@ public class ServerGamePacketListenerImpl
+@@ -2703,6 +2710,43 @@ public class ServerGamePacketListenerImpl
          }
      }
  

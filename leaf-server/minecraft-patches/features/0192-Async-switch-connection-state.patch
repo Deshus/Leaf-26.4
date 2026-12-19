@@ -91,10 +91,10 @@ index 8ddc422be59adcaf2d6ea8f56faabc6ac315c758..91fc2e22b937428c41ec79e8f55ecf81
          if (this.packetListener != null) {
              throw new IllegalStateException("Listener already set");
 diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
-index 9c9666a6fb8aca2cdd1791c929104a3efefb564f..d26c4891678674cfc6e3019d2f5369134107c438 100644
+index af9063b10ddf8ab28c06c77d300ab055fc643dff..6a4c4a997525a93c9aa43c44b2955cae2a0d1431 100644
 --- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
-@@ -193,11 +193,33 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+@@ -194,11 +194,33 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
          this.finishCurrentTask(ServerCodeOfConductConfigurationTask.TYPE);
      }
  
@@ -129,7 +129,7 @@ index 9c9666a6fb8aca2cdd1791c929104a3efefb564f..d26c4891678674cfc6e3019d2f536913
          try {
              PlayerList playerList = this.server.getPlayerList();
 diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-index fe239e6919005760162cd2cbc8fa9b71c966c738..bdee147717e9812644a08a6cb393f6b7ca77b9ac 100644
+index eeb8f0cff31721d151c62880c4ad8fd07e9f579f..3844397edc5ae606786309a225da735e762f3148 100644
 --- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 @@ -151,7 +151,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
