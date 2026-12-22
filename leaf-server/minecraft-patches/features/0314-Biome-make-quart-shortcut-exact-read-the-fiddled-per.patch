@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:51:46 +0300
+Subject: [PATCH] Biome: make quart shortcut exact - read the fiddled per-block
+ biome at the original pos (equals raw biome of the winning quart); derived
+ quart-origin block is only ~99.4% correct since Voronoi fiddle is per-corner
+
+
+diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
+index d12701ce9495dd5f941f93416f6f3bc5cd8f585a..56e0f07d20cd7b7a90f8366df82eca71763a1972 100644
+--- a/net/minecraft/world/level/NaturalSpawner.java
++++ b/net/minecraft/world/level/NaturalSpawner.java
+@@ -167,7 +167,13 @@ public final class NaturalSpawner {
+             net.minecraft.world.level.biome.NoiseBiomeResolver fallback = level.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(level.getChunkSource().randomState());
+             this.biomeManager = level.getBiomeManager().withDifferentSource((quartX, quartY, quartZ) -> {
+                 ChunkAccess chunk = level.getChunk(quartX >> 2, quartZ >> 2, net.minecraft.world.level.chunk.status.ChunkStatus.BIOMES, false);
+-                return chunk != null ? chunk.getBiome((quartX << 2) + 2, (quartY << 2) + 2, (quartZ << 2) + 2) : fallback.getNoiseBiome(quartX, quartY, quartZ); // Leaf - fract-0 block always fiddles to this quart (26.4 getBiome returns fiddled biome)
++                if (chunk instanceof net.minecraft.world.level.chunk.ProtoChunk protoChunk) {
++                    net.minecraft.world.level.biome.NoiseBiomeChunk noiseBiomes = protoChunk.getNoiseBiomeChunk();
++                    if (noiseBiomes != null) {
++                        return noiseBiomes.getNoiseBiome(quartX, quartY, quartZ); // Leaf - raw quart biome from the noise container (exact)
++                    }
++                }
++                return fallback.getNoiseBiome(quartX, quartY, quartZ); // Leaf - 26.4 getBiome(block) returns a fiddled biome, not the raw quart biome
+             });
+         }
+ 
+diff --git a/net/minecraft/world/level/biome/BiomeManager.java b/net/minecraft/world/level/biome/BiomeManager.java
+index def53b808acc99f9fa071e0307a75bdc40ff9e9d..a7f7ecd5a1eac7febc4aa6225f06d89c81dbc9b8 100644
+--- a/net/minecraft/world/level/biome/BiomeManager.java
++++ b/net/minecraft/world/level/biome/BiomeManager.java
+@@ -127,8 +127,12 @@ public class BiomeManager implements BiomeResolver, NoiseBiomeResolver {
+         int x1 = (smallestX & 4) == 0 ? x : x + 1;
+         int y1 = (smallestX & 2) == 0 ? y : y + 1;
+         int z1 = (smallestX & 1) == 0 ? z : z + 1;
+-        if (chunk != null && chunk.locX == x1 >> 2 && chunk.locZ == z1 >> 2) {
+-            return chunk.getBiome((x1 << 2) + 2, (y1 << 2) + 2, (z1 << 2) + 2); // Leaf - cache getBiome (26.4: getBiome returns fiddled biome; block quartOrigin+2 has fract 0 on all axes, |fiddle| <= 0.45 < 0.55 so this quart always wins)
++        if (chunk != null && chunk.locX == (xMinus2 + 2) >> 4 && chunk.locZ == (zMinus2 + 2) >> 4) {
++            // Leaf - cache getBiome (26.4: the per-block container already stores the fiddled biome at this exact pos,
++            // which equals the raw noise biome of the winning quart computed above. Reading a derived quart-origin block
++            // is NOT exact: the Voronoi fiddle is per-corner/per-axis, so even a fract-0 block resolves the intended quart
++            // only ~99.4% of the time. Reading the original pos is exact by construction.)
++            return chunk.getBiome(xMinus2 + 2, yMinus2 + 2, zMinus2 + 2);
+         }
+         return this.noiseBiomeSource.getNoiseBiome(x1, y1, z1);
+         // Leaf end - Carpet-Fixes - Optimized getBiome method

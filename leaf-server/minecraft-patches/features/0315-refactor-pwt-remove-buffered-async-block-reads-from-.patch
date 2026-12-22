@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:51:47 +0300
+Subject: [PATCH] refactor(pwt): remove buffered async block reads from
+ parallel world ticking (port upstream Leaf 0143092, #1036)
+
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 95b6b275fb6459ade9cb677848006a7979ddd85a..d190a3522e5a22eaadb015ed688447e6bf1a3ea2 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1020,12 +1020,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             }
+ 
+             level.save(null, flush, SharedConstants.DEBUG_DONT_SAVE_WORLD || level.noSave && !force, close); // Paper - add close param
+-            // Leaf start - SparklyPaper - parallel world ticking - Shutdown handling for async reads
+-            // Only prepare shutdown if 'close' is true, indicating this save is part of server shutdown
+-            if (close && org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+-                level.prepareShutdown();
+-            }
+-            // Leaf end - SparklyPaper - parallel world ticking - Shutdown handling for async reads
+             result = true;
+         }
+ 
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index ea1fd9dc3893e21512773f0674c1e751760497b1..104b0673cd490aa7363a49812b7cbd1c33aeed4a 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -225,8 +225,6 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     private final LevelDebugSynchronizers debugSynchronizers = new LevelDebugSynchronizers(this);
+     // Leaf start - SparklyPaper - parallel world ticking
+     public final java.util.concurrent.ExecutorService tickExecutor;
+-    public final java.util.concurrent.ConcurrentLinkedQueue<org.dreeam.leaf.async.world.WorldReadRequest> asyncReadRequestQueue;
+-    private volatile boolean isShuttingDown = false; // Shutdown handling for async reads
+     // Leaf end - SparklyPaper - parallel world ticking
+ 
+     // CraftBukkit start
+@@ -814,10 +812,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             this.tickExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(new org.dreeam.leaf.async.world.SparklyPaperServerLevelTickExecutorThreadFactory(getWorld().getName()));
+-            this.asyncReadRequestQueue = new java.util.concurrent.ConcurrentLinkedQueue<>();
+         } else {
+             this.tickExecutor = null;
+-            this.asyncReadRequestQueue = null;
+         }
+         // Leaf end - SparklyPaper - parallel world ticking
+     }
+@@ -880,147 +876,10 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         return previous;
+     }
+ 
+-    // Leaf start - SparklyPaper - parallel world ticking - Shutdown handling for async reads
+-    public boolean isShuttingDown() {
+-        return this.isShuttingDown;
+-    }
+-
+-    public void prepareShutdown() {
+-        this.isShuttingDown = true;
+-        org.dreeam.leaf.async.world.WorldReadRequest req;
+-        int clearedRequests = 0;
+-        while ((req = this.asyncReadRequestQueue.poll()) != null) {
+-            req.future().completeExceptionally(new IllegalStateException("World " + this.getWorld().getName() + " is shutting down. Cannot process buffered read: " + req.type()));
+-            clearedRequests++;
+-        }
+-        if (clearedRequests > 0) {
+-            MinecraftServer.LOGGER.info("PWT: Cleared {} pending async read requests for world {} during shutdown.", clearedRequests, this.getWorld().getName());
+-        }
+-    }
+-    // Leaf end - SparklyPaper - parallel world ticking - Shutdown handling for async reads
+-
+-    // Leaf start - SparklyPaper - parallel world ticking
+-    private void processAsyncReadRequests() {
+-        // Clear queue if buffering gets disabled to prevent memory leaks
+-        if (org.dreeam.leaf.async.world.UnsafeReadPolicy.BUFFERED != org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.asyncUnsafeReadHandling && !this.asyncReadRequestQueue.isEmpty()) {
+-            org.dreeam.leaf.async.world.WorldReadRequest req;
+-            while ((req = this.asyncReadRequestQueue.poll()) != null) {
+-                req.future().completeExceptionally(new IllegalStateException("Async read buffering disabled while request was pending."));
+-            }
+-            return;
+-        }
+-
+-        org.dreeam.leaf.async.world.WorldReadRequest request;
+-        int processed = 0;
+-        // Limit processing per tick to avoid stalling the tick loop
+-        int maxToProcess = 16384; // Consider making this configurable
+-
+-        while (processed < maxToProcess && (request = this.asyncReadRequestQueue.poll()) != null) {
+-            processed++;
+-            // Ensure we are on the correct thread before executing
+-            // This check might be redundant if called correctly from tick(), but good for safety
+-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Processing async read request off-thread");
+-
+-            try {
+-                Object result = executeReadRequest(request);
+-                request.future().complete(result);
+-            } catch (Throwable t) {
+-                // Log the error from the tick thread side
+-                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "Exception processing buffered async world read for type " + request.type(), t);
+-                request.future().completeExceptionally(t);
+-            }
+-        }
+-    }
+-
+-    // Executes the actual read operation based on the request type
+-    public Object executeReadRequest(final org.dreeam.leaf.async.world.WorldReadRequest request) {
+-        Object[] params = request.params();
+-        BlockPos pos; // Declare pos outside the switch
+-
+-        switch (request.type()) {
+-            case BLOCK_GET_NMS_STATE: { //
+-                pos = (BlockPos) params[0];
+-                return this.getBlockState(pos);
+-            }
+-            case BLOCK_GET_BIOME: {
+-                pos = (BlockPos) params[0];
+-                return this.getBiomeManager().getNoiseBiome(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
+-            }
+-            case BLOCK_GET_COMPUTED_BIOME: {
+-                pos = (BlockPos) params[0];
+-                return this.getBiome(pos);
+-            }
+-            case BLOCK_IS_INDIRECTLY_POWERED: {
+-                pos = (BlockPos) params[0];
+-                return this.hasNeighborSignal(pos);
+-            }
+-            case BLOCK_GET_BLOCK_POWER: {
+-                pos = (BlockPos) params[0];
+-                org.bukkit.block.BlockFace face = (org.bukkit.block.BlockFace) params[1];
+-                boolean searchSelfIncluded = face == org.bukkit.block.BlockFace.SELF;
+-                Direction onlyFace = org.bukkit.craftbukkit.block.CraftBlock.blockFaceToNotch(face);
+-
+-                int power = net.minecraft.world.level.redstone.Redstone.SIGNAL_NONE;
+-                for (Direction direction : net.minecraft.world.level.SignalGetter.DIRECTIONS) {
+-                    if (!searchSelfIncluded && direction != onlyFace) {
+-                        continue;
+-                    }
+-
+-                    BlockPos neighborPos = pos.relative(direction);
+-                    if (this.hasSignal(neighborPos, direction)) {
+-                        BlockState state = this.getBlockState(neighborPos);
+-                        if (state.hasProperty(net.minecraft.world.level.block.RedstoneWireBlock.POWER)) {
+-                            power = Math.max(state.getValue(net.minecraft.world.level.block.RedstoneWireBlock.POWER), power);
+-                            if (power == net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX) {
+-                                return power;
+-                            }
+-                        }
+-                    }
+-                }
+-
+-                if (power != net.minecraft.world.level.redstone.Redstone.SIGNAL_NONE) {
+-                    return power;
+-                }
+-
+-                // Simplified indirect check for faces
+-                if (searchSelfIncluded) {
+-                    return this.hasNeighborSignal(pos) ? net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX : net.minecraft.world.level.redstone.Redstone.SIGNAL_MIN;
+-                }
+-                return this.getSignal(pos, onlyFace) > 0 ? net.minecraft.world.level.redstone.Redstone.SIGNAL_MAX : net.minecraft.world.level.redstone.Redstone.SIGNAL_MIN;
+-            }
+-            case BLOCK_RAY_TRACE: {
+-                pos = (BlockPos) params[0];
+-                org.bukkit.Location start = (org.bukkit.Location) params[1];
+-                org.bukkit.util.Vector direction = (org.bukkit.util.Vector) params[2];
+-                double maxDistance = (double) params[3];
+-                org.bukkit.FluidCollisionMode fluidCollisionMode = (org.bukkit.FluidCollisionMode) params[4];
+-
+-                org.bukkit.util.Vector dir = direction.clone().normalize().multiply(maxDistance);
+-                Vec3 startPos = org.bukkit.craftbukkit.util.CraftLocation.toVec3(start);
+-                Vec3 endPos = startPos.add(dir.getX(), dir.getY(), dir.getZ());
+-
+-                return this.clip(new net.minecraft.world.level.ClipContext(startPos, endPos, net.minecraft.world.level.ClipContext.Block.OUTLINE, org.bukkit.craftbukkit.CraftFluidCollisionMode.toFluid(fluidCollisionMode), net.minecraft.world.phys.shapes.CollisionContext.empty()), pos); // Pass block pos
+-            }
+-            case BLOCK_CAN_PLACE: {
+-                pos = (BlockPos) params[0];
+-                org.bukkit.block.data.BlockData data = (org.bukkit.block.data.BlockData) params[1];
+-                net.minecraft.world.level.block.state.BlockState nmsData = ((org.bukkit.craftbukkit.block.data.CraftBlockData) data).getState();
+-                return nmsData.canSurvive(this, pos);
+-            }
+-            // Add cases for other ReadOperationType values here...
+-            // case GET_ENTITIES_IN_BOX: ... (complex, needs careful list handling)
+-
+-            default:
+-                throw new UnsupportedOperationException("Unsupported buffered read type: " + request.type());
+-        }
+-    }
+-    // Leaf end - SparklyPaper - parallel world ticking
+-
+     public void tick(final BooleanSupplier haveTime) {
+         ProfilerFiller profiler = Profiler.get();
+         this.handlingTick = true;
+         this.environmentAttributes().invalidateTickCache();
+-        if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) this.processAsyncReadRequests(); // Leaf - SparklyPaper - parallel world ticking
+         TickRateManager tickRateManager = this.tickRateManager();
+         boolean runs = tickRateManager.runsNormally();
+         if (runs) {

@@ -1,0 +1,371 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deshus <58094026+Deshus@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:51:55 +0300
+Subject: [PATCH] refactor(pwt): remove buffered async block reads from
+ CraftBlock (port upstream Leaf 0143092, #1036)
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
+index 2fb9058bd0c2040f8046576fe490fe62d438deaf..4e059a511c680df8cafa727dbc32d0c1e34e0504 100644
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
+@@ -87,11 +87,6 @@ public class CraftBlock implements Block {
+         return this.level instanceof ServerLevel serverLevel ? serverLevel : null;
+     }
+ 
+-    private boolean needsBuffering(ServerLevel level) {
+-        // No ServerLevel means no queue, can't buffer
+-        return level != null && org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled && org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.asyncUnsafeReadHandling == org.dreeam.leaf.async.world.UnsafeReadPolicy.BUFFERED && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level);
+-    }
+-
+     private void checkStrictMode(ServerLevel level, String methodName) {
+         // Only check if PWT enabled, mode is STRICT, and we have a ServerLevel
+         if (level != null && org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled && org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.asyncUnsafeReadHandling == org.dreeam.leaf.async.world.UnsafeReadPolicy.STRICT) {
+@@ -99,75 +94,18 @@ public class CraftBlock implements Block {
+         }
+     }
+ 
+-    private <T> T executeBufferedRead(ServerLevel level, org.dreeam.leaf.async.world.ReadOperationType type, Object[] params, T defaultValue, String methodName) {
+-        if (level == null) { // Should not happen if called correctly after needsBuffering
+-            org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: executeBufferedRead called with null ServerLevel for " + methodName);
+-            return defaultValue;
+-        }
+-
+-        // Deadlock prevention - start
+-        if (Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread) {
+-            try {
+-                org.dreeam.leaf.async.world.WorldReadRequest request = new org.dreeam.leaf.async.world.WorldReadRequest(type, params, null);
+-                Object result = level.executeReadRequest(request);
+-                return (T) result;
+-            } catch (Exception e) {
+-                return defaultValue;
+-            }
+-        }
+-        // Deadlock prevention - end
+-
+-        java.util.concurrent.CompletableFuture<Object> future = new java.util.concurrent.CompletableFuture<>();
+-
+-        // Shutdown handling for async reads - start
+-        if (level.isShuttingDown()) {
+-            future.completeExceptionally(new IllegalStateException("World " + level.getWorld().getName() + " is shutting down. Cannot queue new buffered read: " + type));
+-        } else {
+-            org.dreeam.leaf.async.world.WorldReadRequest request = new org.dreeam.leaf.async.world.WorldReadRequest(type, params, future);
+-            level.asyncReadRequestQueue.offer(request); // Assumes queue exists on ServerLevel
+-        }
+-        // Shutdown handling for async reads - end
+-
+-        try {
+-            Object result = future.join(); // Block until tick thread completes it
+-            if (result == null) {
+-                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: Buffered async read returned null for " + methodName + " - returning default.");
+-                return defaultValue;
+-            }
+-            return (T) result;
+-        } catch (java.util.concurrent.CompletionException e) {
+-            // Shutdown handling for async reads - start
+-            if (e.getCause() instanceof IllegalStateException && e.getCause().getMessage() != null && e.getCause().getMessage().contains("shutting down")) {
+-                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: Async block read for " + methodName + " cancelled due to world shutdown: " + e.getCause().getMessage());
+-            } else {
+-                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Async block read failed for " + methodName + " on tick thread.", e.getCause() != null ? e.getCause() : e);
+-            }
+-            return defaultValue; // Return default or rethrow if appropriate for your error handling strategy
+-            // Shutdown handling for async reads - end
+-        } catch (Exception e) {
+-            org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Unexpected error during async block read for " + methodName, e);
+-            return defaultValue;
+-        }
+-    }
+     // Leaf end - SparklyPaper - parallel world ticking
+ 
+     public net.minecraft.world.level.block.state.BlockState getBlockState() {
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                return executeBufferedRead(level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_GET_NMS_STATE, new Object[]{this.position}, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), "getBlockState");
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "getBlockState");
+-                try {
+-                    return this.level.getBlockState(this.position);
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBlockState" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+-                }
++            checkStrictMode(level, "getBlockState");
++            try {
++                return this.level.getBlockState(this.position);
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBlockState" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+             }
+         } else {
+             return this.level.getBlockState(this.position);
+@@ -454,23 +392,13 @@ public class CraftBlock implements Block {
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> nmsResult = executeBufferedRead(
+-                    level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_GET_BIOME, new Object[]{this.position}, null, "getBiome"
+-                );
+-                return (nmsResult != null) ? CraftBiome.minecraftHolderToBukkit(nmsResult) : Biome.PLAINS; // Default biome
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "getBiome");
+-                try {
+-                    // Use Bukkit API, which should delegate safely (or buffer itself if needed)
+-                    return this.getWorld().getBiome(this.getX(), this.getY(), this.getZ());
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBiome" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return Biome.PLAINS; // Default biome on error
+-                }
++            checkStrictMode(level, "getBiome");
++            try {
++                // Use Bukkit API, which should delegate safely (or buffer itself if needed)
++                return this.getWorld().getBiome(this.getX(), this.getY(), this.getZ());
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBiome" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return Biome.PLAINS; // Default biome on error
+             }
+         }  else {
+             return this.getWorld().getBiome(this.getX(), this.getY(), this.getZ());
+@@ -483,23 +411,13 @@ public class CraftBlock implements Block {
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> nmsResult = executeBufferedRead(
+-                    level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_GET_COMPUTED_BIOME, new Object[]{this.position}, null, "getComputedBiome"
+-                );
+-                return (nmsResult != null) ? CraftBiome.minecraftHolderToBukkit(nmsResult) : Biome.PLAINS; // Default biome
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "getComputedBiome");
+-                try {
+-                    // Use Bukkit API
+-                    return this.getWorld().getComputedBiome(this.getX(), this.getY(), this.getZ());
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getComputedBiome" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return Biome.PLAINS; // Default biome on error
+-                }
++            checkStrictMode(level, "getComputedBiome");
++            try {
++                // Use Bukkit API
++                return this.getWorld().getComputedBiome(this.getX(), this.getY(), this.getZ());
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getComputedBiome" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return Biome.PLAINS; // Default biome on error
+             }
+         } else {
+             return this.getWorld().getComputedBiome(this.getX(), this.getY(), this.getZ());
+@@ -553,24 +471,17 @@ public class CraftBlock implements Block {
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                return executeBufferedRead(level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_IS_INDIRECTLY_POWERED, new Object[]{this.position}, false, "isBlockIndirectlyPowered");
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "isBlockIndirectlyPowered");
+-                try {
+-                    // Requires Level.hasNeighborSignal
+-                    if (this.level instanceof net.minecraft.world.level.Level nmsLevel) {
+-                        return nmsLevel.hasNeighborSignal(this.position);
+-                    }
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: isBlockIndirectlyPowered called on non-Level - returning false");
+-                    return false;
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for isBlockIndirectlyPowered" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return false;
++            checkStrictMode(level, "isBlockIndirectlyPowered");
++            try {
++                // Requires Level.hasNeighborSignal
++                if (this.level instanceof net.minecraft.world.level.Level nmsLevel) {
++                    return nmsLevel.hasNeighborSignal(this.position);
+                 }
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: isBlockIndirectlyPowered called on non-Level - returning false");
++                return false;
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for isBlockIndirectlyPowered" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return false;
+             }
+         } else {
+             return this.level.getMinecraftWorld().hasNeighborSignal(this.position);
+@@ -843,20 +754,14 @@ public class CraftBlock implements Block {
+         // Leaf start - SparklyPaper - parallel world ticking
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                return executeBufferedRead(level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_CAN_PLACE, new Object[]{this.position, data}, false, "canPlace");
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "canPlace");
+-                try {
+-                    BlockState nmsData = ((CraftBlockData) data).getState();
+-                    // LevelAccessor has canSurvive
+-                    return nmsData.canSurvive(this.level, this.position);
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for canPlace" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return false; // Default to false on error
+-                }
++            checkStrictMode(level, "canPlace");
++            try {
++                BlockState nmsData = ((CraftBlockData) data).getState();
++                // LevelAccessor has canSurvive
++                return nmsData.canSurvive(this.level, this.position);
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for canPlace" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return false; // Default to false on error
+             }
+         } else {
+             BlockState state = ((CraftBlockData) data).getState();
+@@ -1017,53 +922,46 @@ public class CraftBlock implements Block {
+     private int pwt$getBlockPower(BlockFace face) {
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
++            checkStrictMode(level, "getBlockPower");
++            try {
++                // Requires Level for hasSignal and getBlockState
++                if (this.level instanceof net.minecraft.world.level.Level nmsLevel) {
++                    boolean searchSelfIncluded = face == BlockFace.SELF;
++                    Direction onlyFace = blockFaceToNotch(face);
+ 
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                return executeBufferedRead(level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_GET_BLOCK_POWER, new Object[]{this.position, face}, 0, "getBlockPower");
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "getBlockPower");
+-                try {
+-                    // Requires Level for hasSignal and getBlockState
+-                    if (this.level instanceof net.minecraft.world.level.Level nmsLevel) {
+-                        boolean searchSelfIncluded = face == BlockFace.SELF;
+-                        Direction onlyFace = blockFaceToNotch(face);
+-
+-                        int power = Redstone.SIGNAL_NONE;
+-                        for (Direction direction : SignalGetter.DIRECTIONS) {
+-                            if (!searchSelfIncluded && direction != onlyFace) {
+-                                continue;
+-                            }
++                    int power = Redstone.SIGNAL_NONE;
++                    for (Direction direction : SignalGetter.DIRECTIONS) {
++                        if (!searchSelfIncluded && direction != onlyFace) {
++                            continue;
++                        }
+ 
+-                            BlockPos neighborPos = this.position.relative(direction);
+-                            if (nmsLevel.hasSignal(neighborPos, direction)) {
+-                                BlockState state = nmsLevel.getBlockState(neighborPos);
+-                                if (state.hasProperty(RedstoneWireBlock.POWER)) {
+-                                    power = Math.max(state.getValue(RedstoneWireBlock.POWER), power);
+-                                    if (power == Redstone.SIGNAL_MAX) {
+-                                        return power;
+-                                    }
++                        BlockPos neighborPos = this.position.relative(direction);
++                        if (nmsLevel.hasSignal(neighborPos, direction)) {
++                            BlockState state = nmsLevel.getBlockState(neighborPos);
++                            if (state.hasProperty(RedstoneWireBlock.POWER)) {
++                                power = Math.max(state.getValue(RedstoneWireBlock.POWER), power);
++                                if (power == Redstone.SIGNAL_MAX) {
++                                    return power;
+                                 }
+                             }
+                         }
++                    }
+ 
+-                        if (power != Redstone.SIGNAL_NONE) {
+-                            return power;
+-                        }
++                    if (power != Redstone.SIGNAL_NONE) {
++                        return power;
++                    }
+ 
+-                        if (searchSelfIncluded) {
+-                            return this.isBlockIndirectlyPowered() ? Redstone.SIGNAL_MAX : Redstone.SIGNAL_MIN;
+-                        }
+-                        return this.isBlockFaceIndirectlyPowered(face) ? Redstone.SIGNAL_MAX : Redstone.SIGNAL_MIN;
+-                    } else {
+-                        org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: getBlockPower called on non-Level - returning 0");
+-                        return 0;
++                    if (searchSelfIncluded) {
++                        return this.isBlockIndirectlyPowered() ? Redstone.SIGNAL_MAX : Redstone.SIGNAL_MIN;
+                     }
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBlockPower" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                    return this.isBlockFaceIndirectlyPowered(face) ? Redstone.SIGNAL_MAX : Redstone.SIGNAL_MIN;
++                } else {
++                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.WARNING, "PWT: getBlockPower called on non-Level - returning 0");
+                     return 0;
+                 }
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for getBlockPower" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return 0;
+             }
+         } else {
+             net.minecraft.world.level.Level level = this.level.getMinecraftWorld();
+@@ -1368,38 +1266,25 @@ public class CraftBlock implements Block {
+     private RayTraceResult pwt$rayTrace(Location start, Vector direction, double maxDistance, FluidCollisionMode fluidCollisionMode) {
+         if (org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
+             ServerLevel level = getServerLevel();
+-
+-            if (needsBuffering(level)) {
+-                // Buffered path
+-                HitResult nmsHitResult = executeBufferedRead(
+-                    level, org.dreeam.leaf.async.world.ReadOperationType.BLOCK_RAY_TRACE,
+-                    new Object[]{this.position, start, direction, maxDistance, fluidCollisionMode}, // Pass all params
+-                    null, "rayTrace"
++            checkStrictMode(level, "rayTrace");
++            try {
++                // Calculate start and end points for the ray trace
++                Vec3 startPos = CraftLocation.toVec3(start);
++                Vector dirNormalized = direction.clone().normalize(); // Normalize once
++                Vec3 endPos = startPos.add(dirNormalized.getX() * maxDistance, dirNormalized.getY() * maxDistance, dirNormalized.getZ() * maxDistance);
++
++                // Perform the clip using LevelAccessor (safe)
++                // Pass the block's position as the context position for the clip function
++                HitResult nmsHitResult = this.level.clip(
++                    new ClipContext(startPos, endPos, ClipContext.Block.OUTLINE, CraftFluidCollisionMode.toFluid(fluidCollisionMode), CollisionContext.empty()),
++                    this.position // Provide the block's position here
+                 );
+-                // Convert NMS result (can be null) to Bukkit result
+-                return CraftRayTraceResult.convertFromInternal(this.level, nmsHitResult);
+-            } else {
+-                // Strict/Disabled/Non-ServerLevel path
+-                checkStrictMode(level, "rayTrace");
+-                try {
+-                    // Calculate start and end points for the ray trace
+-                    Vec3 startPos = CraftLocation.toVec3(start);
+-                    Vector dirNormalized = direction.clone().normalize(); // Normalize once
+-                    Vec3 endPos = startPos.add(dirNormalized.getX() * maxDistance, dirNormalized.getY() * maxDistance, dirNormalized.getZ() * maxDistance);
+-
+-                    // Perform the clip using LevelAccessor (safe)
+-                    // Pass the block's position as the context position for the clip function
+-                    HitResult nmsHitResult = this.level.clip(
+-                        new ClipContext(startPos, endPos, ClipContext.Block.OUTLINE, CraftFluidCollisionMode.toFluid(fluidCollisionMode), CollisionContext.empty()),
+-                        this.position // Provide the block's position here
+-                    );
+ 
+-                    // Convert NMS result to Bukkit result
+-                    return CraftRayTraceResult.convertFromInternal(this.level, nmsHitResult);
+-                } catch (Exception e) {
+-                    org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for rayTrace" + (level == null ? " (Not a ServerLevel)" : ""), e);
+-                    return null; // Return null on error
+-                }
++                // Convert NMS result to Bukkit result
++                return CraftRayTraceResult.convertFromInternal(this.level, nmsHitResult);
++            } catch (Exception e) {
++                org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "PWT: Direct access failed for rayTrace" + (level == null ? " (Not a ServerLevel)" : ""), e);
++                return null; // Return null on error
+             }
+         } else {
+             Vector dir = direction.clone().normalize().multiply(maxDistance);
